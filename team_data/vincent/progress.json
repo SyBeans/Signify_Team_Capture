@@ -252,7 +252,61 @@
       "samples": 20,
       "total_samples": 20,
       "completed": true
+    },
+    "42": {
+      "name": "MONDAY",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "43": {
+      "name": "TUESDAY",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "44": {
+      "name": "WEDNESDAY",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "45": {
+      "name": "THURSDAY",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "46": {
+      "name": "FRIDAY",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "47": {
+      "name": "SATURDAY",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "48": {
+      "name": "SUNDAY",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "49": {
+      "name": "TODAY",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "50": {
+      "name": "TOMORROW",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
     }
   },
-  "last_sign_id": 41
+  "last_sign_id": 50
 }
