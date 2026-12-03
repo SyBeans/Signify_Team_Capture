@@ -17,6 +17,8 @@ CLI modes:
   --add 3,7,11 --add-count 10   → append exactly N per sign (skips menu)
   --force                → allow --add on sign IDs outside your assignment
   --redo 42              → WIPE + recapture specific sign ID
+  --redo 42 --force      → redo a sign outside your assignment
+  --redo 42 --add-count 20 → redo with exactly N samples (skips menu)
   --fresh                → wipe ALL data and start over
 """
 import cv2
@@ -757,6 +759,17 @@ def main():
             if str(target_id) in progress["signs"]:
                 del progress["signs"][str(target_id)]
             pending_signs = [(sid, name) for sid, name in SIGN_LIST if sid == target_id]
+            if not pending_signs and args.force:
+                rid, rname = resolve_sign_id(target_id)
+                if rid is not None:
+                    pending_signs = [(rid, rname)]
+            if not pending_signs:
+                print(f"❌ Sign ID {target_id} is not in {MEMBER_NAME}'s assignment. "
+                      f"Use --force to redo a sign outside your range.")
+                print("   Nothing was changed.")
+                cap.release()
+                cv2.destroyAllWindows()
+                return
             print(f"🔁 Redo mode: sign {target_id} — wiped {old_count} old samples")
         else:
             pending_signs = []
@@ -833,7 +846,10 @@ def main():
                     start_from = 0
                     additional = 0
             else:
-                total_samples = choose_sample_count(sign_name)
+                if args.redo is not None and args.add_count is not None:
+                    total_samples = args.add_count
+                else:
+                    total_samples = choose_sample_count(sign_name)
                 if total_samples is None:
                     raise KeyboardInterrupt
                 start_from = 0
