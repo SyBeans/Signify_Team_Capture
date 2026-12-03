@@ -88,10 +88,6 @@
     "name": "TEN"
   },
   {
-    "id": 30,
-    "name": "JANUARY"
-  },
-  {
     "id": 31,
     "name": "FEBRUARY"
   },
@@ -334,5 +330,9 @@
   {
     "id": 12,
     "name": "KNOW"
+  },
+  {
+    "id": 30,
+    "name": "JANUARY"
   }
 ]
