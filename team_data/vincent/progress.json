@@ -1,12 +1,6 @@
 {
   "member": "vincent",
   "signs": {
-    "2": {
-      "name": "GOOD EVENING",
-      "samples": 40,
-      "total_samples": 40,
-      "completed": true
-    },
     "3": {
       "name": "HELLO",
       "samples": 40,
@@ -504,7 +498,13 @@
       "samples": 40,
       "total_samples": 40,
       "completed": true
+    },
+    "2": {
+      "name": "GOOD EVENING",
+      "samples": 40,
+      "total_samples": 40,
+      "completed": true
     }
   },
-  "last_sign_id": 1
+  "last_sign_id": 2
 }
