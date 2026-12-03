@@ -48,10 +48,6 @@
     "name": "WRONG"
   },
   {
-    "id": 17,
-    "name": "CORRECT"
-  },
-  {
     "id": 18,
     "name": "SLOW"
   },
@@ -334,5 +330,9 @@
   {
     "id": 7,
     "name": "THANK YOU"
+  },
+  {
+    "id": 17,
+    "name": "CORRECT"
   }
 ]

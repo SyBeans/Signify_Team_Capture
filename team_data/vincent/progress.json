@@ -73,12 +73,6 @@
       "total_samples": 40,
       "completed": true
     },
-    "17": {
-      "name": "CORRECT",
-      "samples": 40,
-      "total_samples": 40,
-      "completed": true
-    },
     "18": {
       "name": "SLOW",
       "samples": 20,
@@ -504,7 +498,13 @@
       "samples": 40,
       "total_samples": 40,
       "completed": true
+    },
+    "17": {
+      "name": "CORRECT",
+      "samples": 40,
+      "total_samples": 40,
+      "completed": true
     }
   },
-  "last_sign_id": 7
+  "last_sign_id": 17
 }
