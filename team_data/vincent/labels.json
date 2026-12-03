@@ -1,9 +1,5 @@
 [
   {
-    "id": 0,
-    "name": "GOOD MORNING"
-  },
-  {
     "id": 1,
     "name": "GOOD AFTERNOON"
   },
@@ -334,5 +330,9 @@
   {
     "id": 103,
     "name": "SUGAR"
+  },
+  {
+    "id": 0,
+    "name": "GOOD MORNING"
   }
 ]
