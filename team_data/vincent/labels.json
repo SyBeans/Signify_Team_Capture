@@ -24,10 +24,6 @@
     "name": "DON'T UNDERSTAND"
   },
   {
-    "id": 12,
-    "name": "KNOW"
-  },
-  {
     "id": 13,
     "name": "DON'T KNOW"
   },
@@ -334,5 +330,9 @@
   {
     "id": 10,
     "name": "UNDERSTAND"
+  },
+  {
+    "id": 12,
+    "name": "KNOW"
   }
 ]

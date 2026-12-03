@@ -37,12 +37,6 @@
       "total_samples": 60,
       "completed": true
     },
-    "12": {
-      "name": "KNOW",
-      "samples": 20,
-      "total_samples": 20,
-      "completed": true
-    },
     "13": {
       "name": "DON'T KNOW",
       "samples": 40,
@@ -504,7 +498,13 @@
       "samples": 40,
       "total_samples": 40,
       "completed": true
+    },
+    "12": {
+      "name": "KNOW",
+      "samples": 40,
+      "total_samples": 40,
+      "completed": true
     }
   },
-  "last_sign_id": 10
+  "last_sign_id": 12
 }
