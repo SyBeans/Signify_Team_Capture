@@ -493,18 +493,18 @@
       "total_samples": 20,
       "completed": true
     },
-    "103": {
-      "name": "SUGAR",
-      "samples": 20,
-      "total_samples": 20,
-      "completed": true
-    },
     "104": {
       "name": "NO SUGAR",
       "samples": 20,
       "total_samples": 20,
       "completed": true
+    },
+    "103": {
+      "name": "SUGAR",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
     }
   },
-  "last_sign_id": 104
+  "last_sign_id": 103
 }

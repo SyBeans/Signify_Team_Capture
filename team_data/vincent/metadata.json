@@ -1,11 +1,11 @@
 {
   "member": "vincent",
-  "date": "2026-11-13T12:12:23.021438",
-  "signs_completed": 21,
+  "date": "2026-12-03T14:07:36.238132",
+  "signs_completed": 84,
   "signs_in_progress": 0,
-  "total_samples": 889,
+  "total_samples": 2149,
   "feature_shape": [
-    889,
+    2149,
     30,
     252
   ]
