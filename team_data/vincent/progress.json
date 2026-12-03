@@ -19,12 +19,6 @@
       "total_samples": 40,
       "completed": true
     },
-    "7": {
-      "name": "THANK YOU",
-      "samples": 40,
-      "total_samples": 40,
-      "completed": true
-    },
     "8": {
       "name": "YOURE WELCOME",
       "samples": 40,
@@ -504,7 +498,13 @@
       "samples": 40,
       "total_samples": 40,
       "completed": true
+    },
+    "7": {
+      "name": "THANK YOU",
+      "samples": 40,
+      "total_samples": 40,
+      "completed": true
     }
   },
-  "last_sign_id": 6
+  "last_sign_id": 7
 }
