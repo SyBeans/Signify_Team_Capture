@@ -31,12 +31,6 @@
       "total_samples": 40,
       "completed": true
     },
-    "10": {
-      "name": "UNDERSTAND",
-      "samples": 40,
-      "total_samples": 40,
-      "completed": true
-    },
     "11": {
       "name": "DON'T UNDERSTAND",
       "samples": 60,
@@ -504,7 +498,13 @@
       "samples": 40,
       "total_samples": 40,
       "completed": true
+    },
+    "10": {
+      "name": "UNDERSTAND",
+      "samples": 40,
+      "total_samples": 40,
+      "completed": true
     }
   },
-  "last_sign_id": 17
+  "last_sign_id": 10
 }

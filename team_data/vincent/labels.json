@@ -20,10 +20,6 @@
     "name": "SEE YOU TOMORROW"
   },
   {
-    "id": 10,
-    "name": "UNDERSTAND"
-  },
-  {
     "id": 11,
     "name": "DON'T UNDERSTAND"
   },
@@ -334,5 +330,9 @@
   {
     "id": 17,
     "name": "CORRECT"
+  },
+  {
+    "id": 10,
+    "name": "UNDERSTAND"
   }
 ]
