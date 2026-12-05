@@ -4,6 +4,7 @@ capture_custom_signs.py (Auto-Resume + Phrase-Friendly + FAST FPS Edition)
 - Time-based recording (4.0s wall clock) — FPS-independent
 - MediaPipe downsampled to 320x240 — 4x faster, same landmarks
 - Type sign name in OpenCV UI. Spaces auto-convert to underscores.
+- Ghost-hand filter for messy backgrounds (2nd hand must be big, similar in size, far enough, 5 frames in a row)
 """
 import cv2
 import numpy as np
@@ -232,6 +233,71 @@ def show_sample_menu(sign_name, sample_num, total_samples):
         elif key in [ord('q'), ord('Q')]: return "quit"
 
 # ============================================
+# GHOST-HAND FILTER (messy backgrounds)
+# Same idea as the mobile app: the 1st hand is always trusted; a 2nd hand is
+# only accepted if it is far enough from the 1st, big enough, similar in size,
+# and seen for GHOST_CONFIRM_FRAMES frames in a row. Rejected ghosts become
+# zeros (one-handed sign), exactly what the model expects.
+# ============================================
+GHOST_MIN_DIST = 0.12     # wrist-to-wrist (same as before)
+GHOST_MIN_SPAN = 0.03     # min wrist->middle-knuckle length of 2nd hand
+GHOST_MIN_RATIO = 0.5     # 2nd hand size / 1st hand size
+GHOST_MAX_RATIO = 2.0
+GHOST_CONFIRM_FRAMES = 5  # webcam runs ~30 fps (app ~8 Hz)
+
+
+def _hand_span(hl):
+    a, b = hl.landmark[0], hl.landmark[9]
+    return float(np.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2))
+
+
+class GhostFilter:
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.ok_streak = 0
+        self.miss_streak = 0
+        self.active = False
+
+    def apply(self, multi):
+        """multi = results.multi_hand_landmarks -> list of accepted hands."""
+        if not multi:
+            self.reset()
+            return []
+        valid = [multi[0]]
+        if len(multi) >= 2:
+            h0, h1 = multi[0], multi[1]
+            w0, w1 = h0.landmark[0], h1.landmark[0]
+            dist = float(np.sqrt((w0.x - w1.x) ** 2 + (w0.y - w1.y) ** 2))
+            s0, s1 = _hand_span(h0), _hand_span(h1)
+            ratio = (s1 / s0) if (s0 > 0 and s1 > 0) else 0.0
+            ok = (dist > GHOST_MIN_DIST and s1 > GHOST_MIN_SPAN
+                  and GHOST_MIN_RATIO < ratio < GHOST_MAX_RATIO)
+            if ok:
+                self.ok_streak += 1
+                self.miss_streak = 0
+            else:
+                self.miss_streak += 1
+                self.ok_streak = 0
+            if not self.active and self.ok_streak >= GHOST_CONFIRM_FRAMES:
+                self.active = True
+            if self.active and self.miss_streak >= GHOST_CONFIRM_FRAMES:
+                self.active = False
+            if self.active and dist > GHOST_MIN_DIST:
+                valid.append(h1)
+        else:
+            self.miss_streak += 1
+            self.ok_streak = 0
+            if self.miss_streak >= GHOST_CONFIRM_FRAMES:
+                self.active = False
+        return valid
+
+
+ghost_filter = GhostFilter()
+
+
+# ============================================
 # ⭐ HELPER: extract landmarks from MediaPipe result at display scale
 # ============================================
 def extract_landmarks_vec(valid_hands):
@@ -255,6 +321,8 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
     fps_frames = 0
     fps_last_time = time.time()
 
+    ghost_filter.reset()
+
     # --- PREVIEW LOOP ---
     while True:
         ret, frame = cap.read()
@@ -267,14 +335,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
         preview = hands.process(rgb)
 
-        valid_hands = []
-        if preview.multi_hand_landmarks:
-            valid_hands.append(preview.multi_hand_landmarks[0])
-            if len(preview.multi_hand_landmarks) >= 2:
-                w1 = preview.multi_hand_landmarks[0].landmark[0]
-                w2 = preview.multi_hand_landmarks[1].landmark[0]
-                if np.sqrt((w1.x - w2.x)**2 + (w1.y - w2.y)**2) > 0.12:
-                    valid_hands.append(preview.multi_hand_landmarks[1])
+        valid_hands = ghost_filter.apply(preview.multi_hand_landmarks)
 
         if valid_hands:
             for hl in valid_hands:
@@ -349,14 +410,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
         results = hands.process(rgb)
 
-        valid_hands = []
-        if results.multi_hand_landmarks:
-            valid_hands.append(results.multi_hand_landmarks[0])
-            if len(results.multi_hand_landmarks) >= 2:
-                w1 = results.multi_hand_landmarks[0].landmark[0]
-                w2 = results.multi_hand_landmarks[1].landmark[0]
-                if np.sqrt((w1.x - w2.x)**2 + (w1.y - w2.y)**2) > 0.12:
-                    valid_hands.append(results.multi_hand_landmarks[1])
+        valid_hands = ghost_filter.apply(results.multi_hand_landmarks)
 
         if valid_hands:
             # Draw landmarks
