@@ -9,6 +9,7 @@ NEW in this version:
   ⭐ Auto-retry on too-slow captures (MIN_FRAMES_OK = 20)
   ⭐ Ghost-hand filter for messy backgrounds (2nd hand must be big, similar in size, far enough, 5 frames in a row)
   ⭐ Fixed crash on newer numpy: RETRY check no longer compares an array to a string
+  ⭐ Camera buffer = 1 frame — kills preview lag, real-time landmarks
 
 CLI modes:
   (default)              → capture all incomplete signs
@@ -303,16 +304,12 @@ def show_sample_menu(sign_name, sample_num, total_samples):
 
 # ============================================
 # GHOST-HAND FILTER (messy backgrounds)
-# Same idea as the mobile app: the 1st hand is always trusted; a 2nd hand is
-# only accepted if it is far enough from the 1st, big enough, similar in size,
-# and seen for GHOST_CONFIRM_FRAMES frames in a row. Rejected ghosts become
-# zeros (one-handed sign), exactly what the model expects.
 # ============================================
-GHOST_MIN_DIST = 0.12     # wrist-to-wrist (same as before)
-GHOST_MIN_SPAN = 0.03     # min wrist->middle-knuckle length of 2nd hand
-GHOST_MIN_RATIO = 0.5     # 2nd hand size / 1st hand size
+GHOST_MIN_DIST = 0.12
+GHOST_MIN_SPAN = 0.03
+GHOST_MIN_RATIO = 0.5
 GHOST_MAX_RATIO = 2.0
-GHOST_CONFIRM_FRAMES = 5  # webcam runs ~30 fps (app ~8 Hz)
+GHOST_CONFIRM_FRAMES = 5
 
 
 def _hand_span(hl):
@@ -330,7 +327,6 @@ class GhostFilter:
         self.active = False
 
     def apply(self, multi):
-        """multi = results.multi_hand_landmarks -> list of accepted hands."""
         if not multi:
             self.reset()
             return []
@@ -386,12 +382,6 @@ def extract_landmarks_vec(valid_hands):
 # ⭐ CAPTURE ONE SAMPLE — TIME-BASED + FAST
 # ============================================
 def capture_one_sample(cap, sign_name, sample_num, total_samples):
-    """
-    Returns:
-      - ndarray (30, 252) if successful
-      - None if user cancelled (ESC)
-      - "RETRY" if too slow (<MIN_FRAMES_OK frames in RECORD_SECONDS)
-    """
     fps = 0.0
     fps_frames = 0
     fps_last_time = time.time()
@@ -406,7 +396,6 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         frame = cv2.flip(frame, 1)
         h, w, _ = frame.shape
 
-        # ⭐ Downsample for MediaPipe
         small = cv2.resize(frame, (PROCESS_WIDTH, PROCESS_HEIGHT))
         frame_rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
         preview = hands.process(frame_rgb)
@@ -463,9 +452,8 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         if key == 27:
             return None
 
-    # --- COUNTDOWN (drain buffer) ---
     for i in range(3, 0, -1):
-        for _ in range(3):  # drain stale frames
+        for _ in range(3):
             cap.read()
         ret, frame = cap.read()
         if not ret:
@@ -476,8 +464,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         cv2.imshow("Signify Capture", frame)
         cv2.waitKey(1000)
 
-    # --- ⭐ RECORDING LOOP — TIME-BASED ---
-    captured = []  # list of (timestamp_s, landmarks_vec)
+    captured = []
     start_time = time.time()
     fps_frames = 0
     fps_last_time = start_time
@@ -491,7 +478,6 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         frame = cv2.flip(frame, 1)
         h, w, _ = frame.shape
 
-        # ⭐ Downsample for MediaPipe
         small = cv2.resize(frame, (PROCESS_WIDTH, PROCESS_HEIGHT))
         frame_rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
         results = hands.process(frame_rgb)
@@ -553,7 +539,6 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         cv2.imshow("Signify Capture", frame)
         cv2.waitKey(1)
 
-    # --- ⭐ CHECK: enough frames captured? ---
     if len(captured) < MIN_FRAMES_OK:
         print(f"   ⚠️  Only {len(captured)} frames captured in {RECORD_SECONDS}s — too slow")
         ret, frame = cap.read()
@@ -570,7 +555,6 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
             cv2.waitKey(1500)
         return "RETRY"
 
-    # --- ⭐ TIME-BASED RESAMPLE to MODEL_FRAMES ---
     captured.sort(key=lambda x: x[0])
     target_times = np.linspace(0.0, RECORD_SECONDS, MODEL_FRAMES)
 
@@ -636,6 +620,7 @@ def run_add_mode(add_ids, add_count, X_all, y_all, progress):
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     cap.set(cv2.CAP_PROP_FPS, FPS)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)   # ⭐ kills camera buffer lag
 
     try:
         for sign_id, sign_name in signs_to_process:
@@ -662,7 +647,6 @@ def run_add_mode(add_ids, add_count, X_all, y_all, progress):
                 current_num = start_from + samples_captured + 1
                 sample = capture_one_sample(cap, sign_name, current_num, total_samples)
 
-                # ⭐ Handle RETRY / cancel
                 if isinstance(sample, str) and sample == "RETRY":
                     print(f"   ⚠️  Sample {current_num} too slow — retrying same sample")
                     continue
@@ -729,24 +713,21 @@ def main():
     if X_all:
         print(f"📂 Found existing data: {len(X_all)} samples")
 
-    # MODE 1 — LIST
     if args.list:
         show_sign_status(progress)
         return
 
-    # MODE 2 — ADD
     if args.add is not None:
         add_ids = [int(x.strip()) for x in args.add.split(",")]
         run_add_mode(add_ids, args.add_count, X_all, y_all, progress)
         return
 
-    # MODE 3/4 — REDO or NORMAL
     cap = cv2.VideoCapture(0)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     cap.set(cv2.CAP_PROP_FPS, FPS)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)   # ⭐ kills camera buffer lag
 
-    # Check actual FPS
     actual_fps = cap.get(cv2.CAP_PROP_FPS)
     print(f"📷 Camera reports {actual_fps:.1f} FPS")
 
@@ -864,7 +845,6 @@ def main():
                 current_num = start_from + samples_captured + 1
                 sample = capture_one_sample(cap, sign_name, current_num, total_samples)
 
-                # ⭐ Handle RETRY / cancel
                 if isinstance(sample, str) and sample == "RETRY":
                     print(f"   ⚠️  Sample {current_num} too slow — retrying same sample")
                     continue
