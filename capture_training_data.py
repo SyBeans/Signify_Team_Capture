@@ -1,5 +1,5 @@
 """
-capture_training_data.py (FINAL + Selective Add + Cross-Member Help + FAST + Ghost Filter)
+capture_training_data.py (FINAL + Selective Add + Cross-Member Help + FAST + Ghost Filter + Smooth Timing)
 Per-sample confirm + sample count menu + FULL resume support.
 
 NEW in this version:
@@ -10,6 +10,9 @@ NEW in this version:
   ⭐ Ghost-hand filter for messy backgrounds (2nd hand must be big, similar in size, far enough, 5 frames in a row)
   ⭐ Fixed crash on newer numpy: RETRY check no longer compares an array to a string
   ⭐ Camera buffer = 1 frame — kills preview lag, real-time landmarks
+  ⭐ perf_counter() for precise timers — matches capture_custom_signs.py
+  ⭐ time.sleep(1) countdown — no GUI event blocking
+  ⭐ Graceful bad-frame handling — skips glitchy frames instead of aborting
 
 CLI modes:
   (default)              → capture all incomplete signs
@@ -379,12 +382,18 @@ def extract_landmarks_vec(valid_hands):
 
 
 # ============================================
-# ⭐ CAPTURE ONE SAMPLE — TIME-BASED + FAST
+# ⭐ CAPTURE ONE SAMPLE — TIME-BASED + FAST + SMOOTH TIMING
 # ============================================
 def capture_one_sample(cap, sign_name, sample_num, total_samples):
+    """
+    Returns:
+      - ndarray (30, 252) if successful
+      - None if user cancelled (ESC)
+      - "RETRY" if too slow (<MIN_FRAMES_OK frames in RECORD_SECONDS)
+    """
     fps = 0.0
     fps_frames = 0
-    fps_last_time = time.time()
+    fps_last_time = time.perf_counter()
 
     ghost_filter.reset()
 
@@ -417,7 +426,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
                         cv2.circle(frame, (cx, cy), 4, (255, 0, 255), -1)
 
         fps_frames += 1
-        now = time.time()
+        now = time.perf_counter()
         if now - fps_last_time >= 0.5:
             fps = fps_frames / (now - fps_last_time)
             fps_frames = 0
@@ -452,8 +461,9 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         if key == 27:
             return None
 
+    # --- COUNTDOWN (drain buffer) — ⭐ precise 1s via sleep ---
     for i in range(3, 0, -1):
-        for _ in range(3):
+        for _ in range(3):  # drain stale frames
             cap.read()
         ret, frame = cap.read()
         if not ret:
@@ -462,19 +472,22 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         cv2.putText(frame, f"{i}...", (260, 250),
                     cv2.FONT_HERSHEY_SIMPLEX, 3, (0, 0, 255), 6)
         cv2.imshow("Signify Capture", frame)
-        cv2.waitKey(1000)
+        time.sleep(1)        # ⭐ precise 1-second block (not waitKey)
+        cv2.waitKey(1)       # ⭐ process GUI events
 
-    captured = []
-    start_time = time.time()
+    # --- ⭐ RECORDING LOOP — TIME-BASED (perf_counter) ---
+    captured = []  # list of (timestamp_s, landmarks_vec)
+    start_time = time.perf_counter()   # ⭐ high-resolution timer
     fps_frames = 0
     fps_last_time = start_time
 
-    while (time.time() - start_time) < RECORD_SECONDS:
+    while (time.perf_counter() - start_time) < RECORD_SECONDS:
         ret, frame = cap.read()
         if not ret:
-            break
+            time.sleep(0.01)   # ⭐ skip glitchy frame instead of aborting
+            continue
 
-        timestamp = time.time() - start_time
+        timestamp = time.perf_counter() - start_time   # ⭐ precise timestamp
         frame = cv2.flip(frame, 1)
         h, w, _ = frame.shape
 
@@ -500,7 +513,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
             captured.append((timestamp, extract_landmarks_vec(valid_hands)))
 
         fps_frames += 1
-        now = time.time()
+        now = time.perf_counter()
         if now - fps_last_time >= 0.5:
             fps = fps_frames / (now - fps_last_time)
             fps_frames = 0
@@ -510,7 +523,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         cv2.rectangle(overlay, (0, 0), (w, 180), (0, 0, 0), -1)
         frame = cv2.addWeighted(overlay, 0.6, frame, 0.4, 0)
 
-        elapsed = time.time() - start_time
+        elapsed = time.perf_counter() - start_time
         progress = min(elapsed / RECORD_SECONDS, 1.0)
 
         cv2.putText(frame, f"RECORDING {elapsed:.1f}/{RECORD_SECONDS:.1f}s",
@@ -539,6 +552,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         cv2.imshow("Signify Capture", frame)
         cv2.waitKey(1)
 
+    # --- ⭐ CHECK: enough frames captured? ---
     if len(captured) < MIN_FRAMES_OK:
         print(f"   ⚠️  Only {len(captured)} frames captured in {RECORD_SECONDS}s — too slow")
         ret, frame = cap.read()
@@ -555,6 +569,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
             cv2.waitKey(1500)
         return "RETRY"
 
+    # --- ⭐ TIME-BASED RESAMPLE to MODEL_FRAMES ---
     captured.sort(key=lambda x: x[0])
     target_times = np.linspace(0.0, RECORD_SECONDS, MODEL_FRAMES)
 
