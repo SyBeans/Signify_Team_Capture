@@ -1,5 +1,5 @@
 """
-capture_training_data.py (FINAL + Selective Add + Cross-Member Help + FAST + Ghost Filter)
+capture_training_data.py (FINAL + Selective Add + Cross-Member Help + FAST + Ghost Filter + Smooth Timing)
 Per-sample confirm + sample count menu + FULL resume support.
 
 NEW in this version:
@@ -9,6 +9,10 @@ NEW in this version:
   ⭐ Auto-retry on too-slow captures (MIN_FRAMES_OK = 20)
   ⭐ Ghost-hand filter for messy backgrounds (2nd hand must be big, similar in size, far enough, 5 frames in a row)
   ⭐ Fixed crash on newer numpy: RETRY check no longer compares an array to a string
+  ⭐ Camera buffer = 1 frame — kills preview lag, real-time landmarks
+  ⭐ perf_counter() for precise timers — matches capture_custom_signs.py
+  ⭐ time.sleep(1) countdown — no GUI event blocking
+  ⭐ Graceful bad-frame handling — skips glitchy frames instead of aborting
 
 CLI modes:
   (default)              → capture all incomplete signs
@@ -17,6 +21,8 @@ CLI modes:
   --add 3,7,11 --add-count 10   → append exactly N per sign (skips menu)
   --force                → allow --add on sign IDs outside your assignment
   --redo 42              → WIPE + recapture specific sign ID
+  --redo 42 --force      → redo a sign outside your assignment
+  --redo 42 --add-count 20 → redo with exactly N samples (skips menu)
   --fresh                → wipe ALL data and start over
 """
 import cv2
@@ -301,16 +307,12 @@ def show_sample_menu(sign_name, sample_num, total_samples):
 
 # ============================================
 # GHOST-HAND FILTER (messy backgrounds)
-# Same idea as the mobile app: the 1st hand is always trusted; a 2nd hand is
-# only accepted if it is far enough from the 1st, big enough, similar in size,
-# and seen for GHOST_CONFIRM_FRAMES frames in a row. Rejected ghosts become
-# zeros (one-handed sign), exactly what the model expects.
 # ============================================
-GHOST_MIN_DIST = 0.12     # wrist-to-wrist (same as before)
-GHOST_MIN_SPAN = 0.03     # min wrist->middle-knuckle length of 2nd hand
-GHOST_MIN_RATIO = 0.5     # 2nd hand size / 1st hand size
+GHOST_MIN_DIST = 0.12
+GHOST_MIN_SPAN = 0.03
+GHOST_MIN_RATIO = 0.5
 GHOST_MAX_RATIO = 2.0
-GHOST_CONFIRM_FRAMES = 5  # webcam runs ~30 fps (app ~8 Hz)
+GHOST_CONFIRM_FRAMES = 5
 
 
 def _hand_span(hl):
@@ -328,7 +330,6 @@ class GhostFilter:
         self.active = False
 
     def apply(self, multi):
-        """multi = results.multi_hand_landmarks -> list of accepted hands."""
         if not multi:
             self.reset()
             return []
@@ -381,7 +382,7 @@ def extract_landmarks_vec(valid_hands):
 
 
 # ============================================
-# ⭐ CAPTURE ONE SAMPLE — TIME-BASED + FAST
+# ⭐ CAPTURE ONE SAMPLE — TIME-BASED + FAST + SMOOTH TIMING
 # ============================================
 def capture_one_sample(cap, sign_name, sample_num, total_samples):
     """
@@ -392,7 +393,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
     """
     fps = 0.0
     fps_frames = 0
-    fps_last_time = time.time()
+    fps_last_time = time.perf_counter()
 
     ghost_filter.reset()
 
@@ -404,7 +405,6 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         frame = cv2.flip(frame, 1)
         h, w, _ = frame.shape
 
-        # ⭐ Downsample for MediaPipe
         small = cv2.resize(frame, (PROCESS_WIDTH, PROCESS_HEIGHT))
         frame_rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
         preview = hands.process(frame_rgb)
@@ -426,7 +426,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
                         cv2.circle(frame, (cx, cy), 4, (255, 0, 255), -1)
 
         fps_frames += 1
-        now = time.time()
+        now = time.perf_counter()
         if now - fps_last_time >= 0.5:
             fps = fps_frames / (now - fps_last_time)
             fps_frames = 0
@@ -461,7 +461,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         if key == 27:
             return None
 
-    # --- COUNTDOWN (drain buffer) ---
+    # --- COUNTDOWN (drain buffer) — ⭐ precise 1s via sleep ---
     for i in range(3, 0, -1):
         for _ in range(3):  # drain stale frames
             cap.read()
@@ -472,24 +472,25 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         cv2.putText(frame, f"{i}...", (260, 250),
                     cv2.FONT_HERSHEY_SIMPLEX, 3, (0, 0, 255), 6)
         cv2.imshow("Signify Capture", frame)
-        cv2.waitKey(1000)
+        time.sleep(1)        # ⭐ precise 1-second block (not waitKey)
+        cv2.waitKey(1)       # ⭐ process GUI events
 
-    # --- ⭐ RECORDING LOOP — TIME-BASED ---
+    # --- ⭐ RECORDING LOOP — TIME-BASED (perf_counter) ---
     captured = []  # list of (timestamp_s, landmarks_vec)
-    start_time = time.time()
+    start_time = time.perf_counter()   # ⭐ high-resolution timer
     fps_frames = 0
     fps_last_time = start_time
 
-    while (time.time() - start_time) < RECORD_SECONDS:
+    while (time.perf_counter() - start_time) < RECORD_SECONDS:
         ret, frame = cap.read()
         if not ret:
-            break
+            time.sleep(0.01)   # ⭐ skip glitchy frame instead of aborting
+            continue
 
-        timestamp = time.time() - start_time
+        timestamp = time.perf_counter() - start_time   # ⭐ precise timestamp
         frame = cv2.flip(frame, 1)
         h, w, _ = frame.shape
 
-        # ⭐ Downsample for MediaPipe
         small = cv2.resize(frame, (PROCESS_WIDTH, PROCESS_HEIGHT))
         frame_rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
         results = hands.process(frame_rgb)
@@ -512,7 +513,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
             captured.append((timestamp, extract_landmarks_vec(valid_hands)))
 
         fps_frames += 1
-        now = time.time()
+        now = time.perf_counter()
         if now - fps_last_time >= 0.5:
             fps = fps_frames / (now - fps_last_time)
             fps_frames = 0
@@ -522,7 +523,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         cv2.rectangle(overlay, (0, 0), (w, 180), (0, 0, 0), -1)
         frame = cv2.addWeighted(overlay, 0.6, frame, 0.4, 0)
 
-        elapsed = time.time() - start_time
+        elapsed = time.perf_counter() - start_time
         progress = min(elapsed / RECORD_SECONDS, 1.0)
 
         cv2.putText(frame, f"RECORDING {elapsed:.1f}/{RECORD_SECONDS:.1f}s",
@@ -634,6 +635,7 @@ def run_add_mode(add_ids, add_count, X_all, y_all, progress):
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     cap.set(cv2.CAP_PROP_FPS, FPS)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)   # ⭐ kills camera buffer lag
 
     try:
         for sign_id, sign_name in signs_to_process:
@@ -660,7 +662,6 @@ def run_add_mode(add_ids, add_count, X_all, y_all, progress):
                 current_num = start_from + samples_captured + 1
                 sample = capture_one_sample(cap, sign_name, current_num, total_samples)
 
-                # ⭐ Handle RETRY / cancel
                 if isinstance(sample, str) and sample == "RETRY":
                     print(f"   ⚠️  Sample {current_num} too slow — retrying same sample")
                     continue
@@ -727,24 +728,21 @@ def main():
     if X_all:
         print(f"📂 Found existing data: {len(X_all)} samples")
 
-    # MODE 1 — LIST
     if args.list:
         show_sign_status(progress)
         return
 
-    # MODE 2 — ADD
     if args.add is not None:
         add_ids = [int(x.strip()) for x in args.add.split(",")]
         run_add_mode(add_ids, args.add_count, X_all, y_all, progress)
         return
 
-    # MODE 3/4 — REDO or NORMAL
     cap = cv2.VideoCapture(0)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     cap.set(cv2.CAP_PROP_FPS, FPS)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)   # ⭐ kills camera buffer lag
 
-    # Check actual FPS
     actual_fps = cap.get(cv2.CAP_PROP_FPS)
     print(f"📷 Camera reports {actual_fps:.1f} FPS")
 
@@ -757,6 +755,17 @@ def main():
             if str(target_id) in progress["signs"]:
                 del progress["signs"][str(target_id)]
             pending_signs = [(sid, name) for sid, name in SIGN_LIST if sid == target_id]
+            if not pending_signs and args.force:
+                rid, rname = resolve_sign_id(target_id)
+                if rid is not None:
+                    pending_signs = [(rid, rname)]
+            if not pending_signs:
+                print(f"❌ Sign ID {target_id} is not in {MEMBER_NAME}'s assignment. "
+                      f"Use --force to redo a sign outside your range.")
+                print("   Nothing was changed.")
+                cap.release()
+                cv2.destroyAllWindows()
+                return
             print(f"🔁 Redo mode: sign {target_id} — wiped {old_count} old samples")
         else:
             pending_signs = []
@@ -833,7 +842,10 @@ def main():
                     start_from = 0
                     additional = 0
             else:
-                total_samples = choose_sample_count(sign_name)
+                if args.redo is not None and args.add_count is not None:
+                    total_samples = args.add_count
+                else:
+                    total_samples = choose_sample_count(sign_name)
                 if total_samples is None:
                     raise KeyboardInterrupt
                 start_from = 0
@@ -848,7 +860,6 @@ def main():
                 current_num = start_from + samples_captured + 1
                 sample = capture_one_sample(cap, sign_name, current_num, total_samples)
 
-                # ⭐ Handle RETRY / cancel
                 if isinstance(sample, str) and sample == "RETRY":
                     print(f"   ⚠️  Sample {current_num} too slow — retrying same sample")
                     continue
