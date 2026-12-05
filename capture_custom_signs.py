@@ -505,7 +505,7 @@ def main():
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     cap.set(cv2.CAP_PROP_FPS, 30)  # ⭐ request 30 FPS from camera
-
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1) 
     # Check what FPS the camera actually gave us
     actual_fps = cap.get(cv2.CAP_PROP_FPS)
     print(f"📷 Camera reports {actual_fps:.1f} FPS")
