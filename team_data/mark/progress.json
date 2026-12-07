@@ -378,7 +378,37 @@
       "samples": 20,
       "total_samples": 20,
       "completed": true
+    },
+    "84": {
+      "name": "DARK",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "85": {
+      "name": "BREAD",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "86": {
+      "name": "EGG",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "87": {
+      "name": "FISH",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "88": {
+      "name": "MEAT",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
     }
   },
-  "last_sign_id": 83
+  "last_sign_id": 88
 }
