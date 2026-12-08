@@ -1,5 +1,5 @@
 """
-capture_training_data.py (FINAL + Selective Add + Cross-Member Help + FAST + Ghost Filter)
+capture_training_data.py (FINAL + Selective Add + Cross-Member Help + FAST + Ghost Filter + Smooth Timing)
 Per-sample confirm + sample count menu + FULL resume support.
 
 NEW in this version:
@@ -9,6 +9,13 @@ NEW in this version:
   ⭐ Auto-retry on too-slow captures (MIN_FRAMES_OK = 20)
   ⭐ Ghost-hand filter for messy backgrounds (2nd hand must be big, similar in size, far enough, 5 frames in a row)
   ⭐ Fixed crash on newer numpy: RETRY check no longer compares an array to a string
+  ⭐ Camera buffer = 1 frame — kills preview lag, real-time landmarks
+  ⭐ perf_counter() for precise timers — matches capture_custom_signs.py
+  ⭐ time.sleep(1) countdown — no GUI event blocking
+  ⭐ Graceful bad-frame handling — skips glitchy frames instead of aborting
+  ⭐ AUTO old-PC mode: if this PC runs < 15 FPS it switches to the Lite hand model,
+     lighter drawing and a lower frame minimum (no flag needed)
+  ⭐ Atomic saves + auto-recovery from X.npy/y.npy if X_partial is corrupted
 
 CLI modes:
   (default)              → capture all incomplete signs
@@ -29,6 +36,7 @@ import json
 import argparse
 from datetime import datetime
 import time
+import sys
 
 # ============================================
 # ARGUMENTS
@@ -124,18 +132,43 @@ def save_progress(progress):
         json.dump(progress, f, indent=2)
 
 
+def _try_load_pair(xp, yp):
+    if os.path.exists(xp) and os.path.exists(yp):
+        try:
+            X = np.load(xp)
+            y = np.load(yp)
+            if len(X) == len(y) and len(X) > 0:
+                return list(X), list(y)
+        except Exception:
+            pass
+    return None
+
+
 def load_existing_data():
-    if os.path.exists(X_PATH) and os.path.exists(Y_PATH):
-        X = list(np.load(X_PATH))
-        y = list(np.load(Y_PATH))
-        return X, y
+    got = _try_load_pair(X_PATH, Y_PATH)
+    if got:
+        return got
+    got = _try_load_pair(f"{OUTPUT_DIR}/X.npy", f"{OUTPUT_DIR}/y.npy")
+    if got:
+        print("⚠️  X_partial/y_partial missing or unreadable — recovered from X.npy/y.npy")
+        return got
+    if os.path.exists(X_PATH) or os.path.exists(Y_PATH):
+        print("❌ Your saved data files are unreadable and no backup (X.npy/y.npy) works.")
+        print(f"   Check {OUTPUT_DIR}/ — nothing was changed. Not continuing, to avoid overwriting.")
+        sys.exit(1)
     return [], []
+
+
+def _atomic_save(path, arr):
+    tmp = path[:-4] + ".tmp.npy"      # write to a temp file, then swap in
+    np.save(tmp, arr)                 # (a crash mid-save can no longer leave an empty file)
+    os.replace(tmp, path)
 
 
 def save_partial_data(X_all, y_all):
     if len(X_all) > 0:
-        np.save(X_PATH, np.array(X_all, dtype=np.float32))
-        np.save(Y_PATH, np.array(y_all, dtype=np.int32))
+        _atomic_save(X_PATH, np.array(X_all, dtype=np.float32))
+        _atomic_save(Y_PATH, np.array(y_all, dtype=np.int32))
 
 
 def clear_all_data():
@@ -151,13 +184,98 @@ mp_hands = mp.solutions.hands
 mp_draw = mp.solutions.drawing_utils
 HAND_FEATURES = 63
 
-hands = mp_hands.Hands(
-    static_image_mode=False,
-    max_num_hands=MAX_HANDS,
-    min_detection_confidence=0.5,
-    min_tracking_confidence=0.5,
-    model_complexity=1   # keep Full model (accuracy). Set to 0 for Lite if too slow
-)
+# ============================================
+# AUTO SPEED TUNING — detects old / slow PCs by itself (no flag needed)
+# Measures how many frames/s this PC can process. Below FAST_ENOUGH_FPS it
+# switches to OLD-PC MODE: Lite hand model, lighter drawing, lower frame minimum.
+# ============================================
+FAST_ENOUGH_FPS = 15.0
+OLD_PC_MODE = False
+OLD_PC_MIN_FRAMES = 12
+
+
+def make_hands(complexity):
+    return mp_hands.Hands(
+        static_image_mode=False,
+        max_num_hands=MAX_HANDS,
+        min_detection_confidence=0.5,
+        min_tracking_confidence=0.5,
+        model_complexity=complexity
+    )
+
+
+hands = make_hands(1)
+
+
+def _benchmark_fps(cap, n=30, warmup=5):
+    def _one():
+        ret, frame = cap.read()
+        if not ret:
+            return False
+        small = cv2.resize(frame, (PROCESS_WIDTH, PROCESS_HEIGHT))
+        hands.process(cv2.cvtColor(small, cv2.COLOR_BGR2RGB))
+        return True
+    for _ in range(warmup):
+        _one()
+    done = 0
+    t0 = time.perf_counter()
+    for _ in range(n):
+        if _one():
+            done += 1
+    dt = time.perf_counter() - t0
+    return (done / dt) if (dt > 0 and done > 0) else 0.0
+
+
+def auto_tune_speed(cap):
+    """Run once after the camera opens."""
+    global hands, OLD_PC_MODE, MIN_FRAMES_OK
+    print("⏱  Testing this PC's speed (2-3 seconds)...")
+    fps = _benchmark_fps(cap)
+    print(f"   Full hand model: {fps:.1f} FPS")
+    if fps >= FAST_ENOUGH_FPS:
+        print(f"   ✅ >= {FAST_ENOUGH_FPS:.0f} FPS — normal mode")
+        return
+    OLD_PC_MODE = True
+    hands.close()
+    hands = make_hands(0)
+    MIN_FRAMES_OK = OLD_PC_MIN_FRAMES
+    fps2 = _benchmark_fps(cap)
+    print(f"   🐢 Below {FAST_ENOUGH_FPS:.0f} FPS — OLD-PC MODE ON")
+    print(f"      Lite hand model: {fps2:.1f} FPS | lighter drawing | min frames {MIN_FRAMES_OK}")
+
+
+def draw_hands(frame, valid_hands, w, h):
+    if not valid_hands:
+        return
+    if OLD_PC_MODE:   # cheap: wrist + fingertips only
+        for hl in valid_hands:
+            for idx in (0, 4, 8, 12, 16, 20):
+                lm = hl.landmark[idx]
+                cv2.circle(frame, (int(lm.x * w), int(lm.y * h)), 6, (0, 255, 255), -1)
+        return
+    for hl in valid_hands:
+        mp_draw.draw_landmarks(
+            frame, hl, mp_hands.HAND_CONNECTIONS,
+            mp_draw.DrawingSpec(color=(0, 255, 0), thickness=2, circle_radius=2),
+            mp_draw.DrawingSpec(color=(0, 0, 255), thickness=3, circle_radius=4)
+        )
+        for idx, lm in enumerate(hl.landmark):
+            cx, cy = int(lm.x * w), int(lm.y * h)
+            if idx in [4, 8, 12, 16, 20]:
+                cv2.circle(frame, (cx, cy), 8, (0, 255, 255), -1)
+            else:
+                cv2.circle(frame, (cx, cy), 4, (255, 0, 255), -1)
+
+
+def dim_header(frame, w):
+    if OLD_PC_MODE:   # solid box — no full-frame blend
+        cv2.rectangle(frame, (0, 0), (w, 180), (0, 0, 0), -1)
+        return frame
+    overlay = frame.copy()
+    cv2.rectangle(overlay, (0, 0), (w, 180), (0, 0, 0), -1)
+    return cv2.addWeighted(overlay, 0.6, frame, 0.4, 0)
+
+
 
 
 # ============================================
@@ -303,16 +421,12 @@ def show_sample_menu(sign_name, sample_num, total_samples):
 
 # ============================================
 # GHOST-HAND FILTER (messy backgrounds)
-# Same idea as the mobile app: the 1st hand is always trusted; a 2nd hand is
-# only accepted if it is far enough from the 1st, big enough, similar in size,
-# and seen for GHOST_CONFIRM_FRAMES frames in a row. Rejected ghosts become
-# zeros (one-handed sign), exactly what the model expects.
 # ============================================
-GHOST_MIN_DIST = 0.12     # wrist-to-wrist (same as before)
-GHOST_MIN_SPAN = 0.03     # min wrist->middle-knuckle length of 2nd hand
-GHOST_MIN_RATIO = 0.5     # 2nd hand size / 1st hand size
+GHOST_MIN_DIST = 0.12
+GHOST_MIN_SPAN = 0.03
+GHOST_MIN_RATIO = 0.5
 GHOST_MAX_RATIO = 2.0
-GHOST_CONFIRM_FRAMES = 5  # webcam runs ~30 fps (app ~8 Hz)
+GHOST_CONFIRM_FRAMES = 5
 
 
 def _hand_span(hl):
@@ -330,7 +444,6 @@ class GhostFilter:
         self.active = False
 
     def apply(self, multi):
-        """multi = results.multi_hand_landmarks -> list of accepted hands."""
         if not multi:
             self.reset()
             return []
@@ -383,7 +496,7 @@ def extract_landmarks_vec(valid_hands):
 
 
 # ============================================
-# ⭐ CAPTURE ONE SAMPLE — TIME-BASED + FAST
+# ⭐ CAPTURE ONE SAMPLE — TIME-BASED + FAST + SMOOTH TIMING
 # ============================================
 def capture_one_sample(cap, sign_name, sample_num, total_samples):
     """
@@ -394,7 +507,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
     """
     fps = 0.0
     fps_frames = 0
-    fps_last_time = time.time()
+    fps_last_time = time.perf_counter()
 
     ghost_filter.reset()
 
@@ -406,29 +519,15 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         frame = cv2.flip(frame, 1)
         h, w, _ = frame.shape
 
-        # ⭐ Downsample for MediaPipe
         small = cv2.resize(frame, (PROCESS_WIDTH, PROCESS_HEIGHT))
         frame_rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
         preview = hands.process(frame_rgb)
 
         valid_hands = ghost_filter.apply(preview.multi_hand_landmarks)
-
-        if valid_hands:
-            for hl in valid_hands:
-                mp_draw.draw_landmarks(
-                    frame, hl, mp_hands.HAND_CONNECTIONS,
-                    mp_draw.DrawingSpec(color=(0, 255, 0), thickness=2, circle_radius=2),
-                    mp_draw.DrawingSpec(color=(0, 0, 255), thickness=3, circle_radius=4)
-                )
-                for idx, lm in enumerate(hl.landmark):
-                    cx, cy = int(lm.x * w), int(lm.y * h)
-                    if idx in [4, 8, 12, 16, 20]:
-                        cv2.circle(frame, (cx, cy), 8, (0, 255, 255), -1)
-                    else:
-                        cv2.circle(frame, (cx, cy), 4, (255, 0, 255), -1)
+        draw_hands(frame, valid_hands, w, h)
 
         fps_frames += 1
-        now = time.time()
+        now = time.perf_counter()
         if now - fps_last_time >= 0.5:
             fps = fps_frames / (now - fps_last_time)
             fps_frames = 0
@@ -441,9 +540,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
             status_color = (0, 0, 255)
             status_text = "🔴 SHOW HAND!"
 
-        overlay = frame.copy()
-        cv2.rectangle(overlay, (0, 0), (w, 180), (0, 0, 0), -1)
-        frame = cv2.addWeighted(overlay, 0.6, frame, 0.4, 0)
+        frame = dim_header(frame, w)
 
         cv2.putText(frame, f"Sign: {sign_name}", (20, 40),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 255), 2)
@@ -463,7 +560,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         if key == 27:
             return None
 
-    # --- COUNTDOWN (drain buffer) ---
+    # --- COUNTDOWN (drain buffer) — ⭐ precise 1s via sleep ---
     for i in range(3, 0, -1):
         for _ in range(3):  # drain stale frames
             cap.read()
@@ -474,57 +571,44 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         cv2.putText(frame, f"{i}...", (260, 250),
                     cv2.FONT_HERSHEY_SIMPLEX, 3, (0, 0, 255), 6)
         cv2.imshow("Signify Capture", frame)
-        cv2.waitKey(1000)
+        time.sleep(1)        # ⭐ precise 1-second block (not waitKey)
+        cv2.waitKey(1)       # ⭐ process GUI events
 
-    # --- ⭐ RECORDING LOOP — TIME-BASED ---
+    # --- ⭐ RECORDING LOOP — TIME-BASED (perf_counter) ---
     captured = []  # list of (timestamp_s, landmarks_vec)
-    start_time = time.time()
+    start_time = time.perf_counter()   # ⭐ high-resolution timer
     fps_frames = 0
     fps_last_time = start_time
 
-    while (time.time() - start_time) < RECORD_SECONDS:
+    while (time.perf_counter() - start_time) < RECORD_SECONDS:
         ret, frame = cap.read()
         if not ret:
-            break
+            time.sleep(0.01)   # ⭐ skip glitchy frame instead of aborting
+            continue
 
-        timestamp = time.time() - start_time
+        timestamp = time.perf_counter() - start_time   # ⭐ precise timestamp
         frame = cv2.flip(frame, 1)
         h, w, _ = frame.shape
 
-        # ⭐ Downsample for MediaPipe
         small = cv2.resize(frame, (PROCESS_WIDTH, PROCESS_HEIGHT))
         frame_rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
         results = hands.process(frame_rgb)
 
         valid_hands = ghost_filter.apply(results.multi_hand_landmarks)
-
+        draw_hands(frame, valid_hands, w, h)
         if valid_hands:
-            for hl in valid_hands:
-                mp_draw.draw_landmarks(
-                    frame, hl, mp_hands.HAND_CONNECTIONS,
-                    mp_draw.DrawingSpec(color=(0, 255, 0), thickness=2, circle_radius=2),
-                    mp_draw.DrawingSpec(color=(0, 0, 255), thickness=3, circle_radius=4)
-                )
-                for idx, lm in enumerate(hl.landmark):
-                    cx, cy = int(lm.x * w), int(lm.y * h)
-                    if idx in [4, 8, 12, 16, 20]:
-                        cv2.circle(frame, (cx, cy), 8, (0, 255, 255), -1)
-                    else:
-                        cv2.circle(frame, (cx, cy), 4, (255, 0, 255), -1)
             captured.append((timestamp, extract_landmarks_vec(valid_hands)))
 
         fps_frames += 1
-        now = time.time()
+        now = time.perf_counter()
         if now - fps_last_time >= 0.5:
             fps = fps_frames / (now - fps_last_time)
             fps_frames = 0
             fps_last_time = now
 
-        overlay = frame.copy()
-        cv2.rectangle(overlay, (0, 0), (w, 180), (0, 0, 0), -1)
-        frame = cv2.addWeighted(overlay, 0.6, frame, 0.4, 0)
+        frame = dim_header(frame, w)
 
-        elapsed = time.time() - start_time
+        elapsed = time.perf_counter() - start_time
         progress = min(elapsed / RECORD_SECONDS, 1.0)
 
         cv2.putText(frame, f"RECORDING {elapsed:.1f}/{RECORD_SECONDS:.1f}s",
@@ -636,6 +720,8 @@ def run_add_mode(add_ids, add_count, X_all, y_all, progress):
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     cap.set(cv2.CAP_PROP_FPS, FPS)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)   # ⭐ kills camera buffer lag
+    auto_tune_speed(cap)
 
     try:
         for sign_id, sign_name in signs_to_process:
@@ -662,7 +748,6 @@ def run_add_mode(add_ids, add_count, X_all, y_all, progress):
                 current_num = start_from + samples_captured + 1
                 sample = capture_one_sample(cap, sign_name, current_num, total_samples)
 
-                # ⭐ Handle RETRY / cancel
                 if isinstance(sample, str) and sample == "RETRY":
                     print(f"   ⚠️  Sample {current_num} too slow — retrying same sample")
                     continue
@@ -729,26 +814,24 @@ def main():
     if X_all:
         print(f"📂 Found existing data: {len(X_all)} samples")
 
-    # MODE 1 — LIST
     if args.list:
         show_sign_status(progress)
         return
 
-    # MODE 2 — ADD
     if args.add is not None:
         add_ids = [int(x.strip()) for x in args.add.split(",")]
         run_add_mode(add_ids, args.add_count, X_all, y_all, progress)
         return
 
-    # MODE 3/4 — REDO or NORMAL
     cap = cv2.VideoCapture(0)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     cap.set(cv2.CAP_PROP_FPS, FPS)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)   # ⭐ kills camera buffer lag
 
-    # Check actual FPS
     actual_fps = cap.get(cv2.CAP_PROP_FPS)
     print(f"📷 Camera reports {actual_fps:.1f} FPS")
+    auto_tune_speed(cap)
 
     try:
         if args.redo is not None:
@@ -864,7 +947,6 @@ def main():
                 current_num = start_from + samples_captured + 1
                 sample = capture_one_sample(cap, sign_name, current_num, total_samples)
 
-                # ⭐ Handle RETRY / cancel
                 if isinstance(sample, str) and sample == "RETRY":
                     print(f"   ⚠️  Sample {current_num} too slow — retrying same sample")
                     continue
