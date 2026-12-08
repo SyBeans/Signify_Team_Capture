@@ -408,7 +408,43 @@
       "samples": 20,
       "total_samples": 20,
       "completed": true
+    },
+    "89": {
+      "name": "CHICKEN",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "90": {
+      "name": "SPAGHETTI",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "91": {
+      "name": "RICE",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "92": {
+      "name": "LONGANISA",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "93": {
+      "name": "SHRIMP",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "94": {
+      "name": "CRAB",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
     }
   },
-  "last_sign_id": 88
+  "last_sign_id": 94
 }
