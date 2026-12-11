@@ -252,7 +252,133 @@
       "samples": 20,
       "total_samples": 20,
       "completed": true
+    },
+    "63": {
+      "name": "GIRL",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "64": {
+      "name": "MAN",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "65": {
+      "name": "WOMAN",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "66": {
+      "name": "DEAF",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "67": {
+      "name": "HARD OF HEARING",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "68": {
+      "name": "WHEELCHAIR PERSON",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "69": {
+      "name": "BLIND",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "70": {
+      "name": "DEAF BLIND",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "71": {
+      "name": "MARRIED",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "72": {
+      "name": "BLUE",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "73": {
+      "name": "GREEN",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "74": {
+      "name": "RED",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "75": {
+      "name": "BROWN",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "76": {
+      "name": "BLACK",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "77": {
+      "name": "WHITE",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "78": {
+      "name": "YELLOW",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "79": {
+      "name": "ORANGE",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "80": {
+      "name": "GRAY",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "81": {
+      "name": "PINK",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "82": {
+      "name": "VIOLET",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "83": {
+      "name": "LIGHT",
+      "samples": 19,
+      "total_samples": 20,
+      "completed": true
     }
   },
-  "last_sign_id": 20
+  "last_sign_id": 83
 }
