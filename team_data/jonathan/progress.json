@@ -1,18 +1,6 @@
 {
   "member": "jonathan",
   "signs": {
-    "22": {
-      "name": "THREE",
-      "samples": 40,
-      "total_samples": 40,
-      "completed": true
-    },
-    "23": {
-      "name": "FOUR",
-      "samples": 40,
-      "total_samples": 40,
-      "completed": true
-    },
     "24": {
       "name": "FIVE",
       "samples": 40,
@@ -504,7 +492,19 @@
       "samples": 40,
       "total_samples": 40,
       "completed": true
+    },
+    "22": {
+      "name": "THREE",
+      "samples": 40,
+      "total_samples": 40,
+      "completed": true
+    },
+    "23": {
+      "name": "FOUR",
+      "samples": 40,
+      "total_samples": 40,
+      "completed": true
     }
   },
-  "last_sign_id": 21
+  "last_sign_id": 23
 }
