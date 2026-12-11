@@ -4,6 +4,7 @@ capture_custom_signs.py (Auto-Resume + Phrase-Friendly + FAST FPS Edition)
 - Time-based recording (4.0s wall clock) — FPS-independent
 - MediaPipe downsampled to 320x240 — 4x faster, same landmarks
 - Type sign name in OpenCV UI. Spaces auto-convert to underscores.
+- AUTO old-PC mode: < 15 FPS → Lite hand model + lighter drawing + min frames 12 (no flag)
 - Ghost-hand filter for messy backgrounds (2nd hand must be big, similar in size, far enough, 5 frames in a row)
 """
 import cv2
@@ -40,12 +41,149 @@ MAX_SIGN_NAME_LEN = 30
 # ============================================
 mp_hands = mp.solutions.hands
 mp_draw = mp.solutions.drawing_utils
-hands = mp_hands.Hands(
-    static_image_mode=False, max_num_hands=MAX_HANDS,
-    min_detection_confidence=0.5, min_tracking_confidence=0.5,
-    model_complexity=1    # ⭐ keep Full model for accuracy
-                          #    (use 0 if still too slow — Lite model 2x faster)
-)
+# ============================================
+# AUTO SPEED TUNING — detects old / slow PCs by itself (no flag needed)
+# Measures how many frames/s this PC can process. Below FAST_ENOUGH_FPS it
+# switches to OLD-PC MODE: Lite hand model, lighter drawing, lower frame minimum.
+# ============================================
+FAST_ENOUGH_FPS = 15.0
+OLD_PC_MODE = False
+OLD_PC_MIN_FRAMES = 12
+
+
+def make_hands(complexity):
+    return mp_hands.Hands(
+        static_image_mode=False,
+        max_num_hands=MAX_HANDS,
+        min_detection_confidence=0.5,
+        min_tracking_confidence=0.5,
+        model_complexity=complexity
+    )
+
+
+hands = make_hands(1)
+
+
+def _benchmark_fps(cap, n=30, warmup=5):
+    def _one():
+        ret, frame = cap.read()
+        if not ret:
+            return False
+        small = cv2.resize(frame, (PROCESS_WIDTH, PROCESS_HEIGHT))
+        hands.process(cv2.cvtColor(small, cv2.COLOR_BGR2RGB))
+        return True
+    for _ in range(warmup):
+        _one()
+    done = 0
+    t0 = time.perf_counter()
+    for _ in range(n):
+        if _one():
+            done += 1
+    dt = time.perf_counter() - t0
+    return (done / dt) if (dt > 0 and done > 0) else 0.0
+
+
+SMALL_CAM_BELOW_FPS = 15.0
+
+
+class ScaledCam:
+    """Wraps cv2.VideoCapture running at 320x240. read() returns the frame enlarged
+    to 640x480 (nearest) so all the on-screen UI stays the same. Shrinking it back
+    to 320x240 for MediaPipe gives exactly the camera's own picture, so landmarks
+    are identical to a normal capture."""
+
+    def __init__(self, cap):
+        self.cap = cap
+
+    def read(self):
+        ret, f = self.cap.read()
+        if ret and f.shape[1] != 640:
+            f = cv2.resize(f, (640, 480), interpolation=cv2.INTER_NEAREST)
+        return ret, f
+
+    def __getattr__(self, name):          # set / get / release / isOpened ...
+        return getattr(self.cap, name)
+
+
+def auto_tune_speed(cap):
+    """Run once after the camera opens. Returns the camera object to use from now on:
+       tier 0  >= 15 FPS            : normal mode
+       tier 1  < 15 FPS             : Lite hand model + light drawing + min frames 12
+       tier 2  still < 15 FPS       : + 320x240 camera (kept only if measurably faster)"""
+    global hands, OLD_PC_MODE, MIN_FRAMES_OK
+    print("⏱  Testing this PC's speed (2-3 seconds)...")
+    fps = _benchmark_fps(cap)
+    print(f"   Full hand model: {fps:.1f} FPS")
+    if fps >= FAST_ENOUGH_FPS:
+        print(f"   ✅ >= {FAST_ENOUGH_FPS:.0f} FPS — normal mode")
+        return cap
+    OLD_PC_MODE = True
+    hands.close()
+    hands = make_hands(0)
+    MIN_FRAMES_OK = OLD_PC_MIN_FRAMES
+    fps2 = _benchmark_fps(cap)
+    print(f"   🐢 Below {FAST_ENOUGH_FPS:.0f} FPS — OLD-PC MODE ON")
+    print(f"      Lite hand model: {fps2:.1f} FPS | lighter drawing | min frames {MIN_FRAMES_OK}")
+    if fps2 >= SMALL_CAM_BELOW_FPS:
+        return cap
+
+    print(f"   🐌 Still below {SMALL_CAM_BELOW_FPS:.0f} FPS — trying a smaller camera size (320x240)...")
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 320)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 240)
+    for _ in range(3):
+        cap.read()
+    ret, f = cap.read()
+    ok_shape = bool(ret) and f.shape[1] <= 400 and abs(f.shape[1] / f.shape[0] - 4 / 3) < 0.02
+    if ok_shape:
+        small_cap = ScaledCam(cap)
+        fps3 = _benchmark_fps(small_cap)
+        print(f"      320x240 camera: {fps3:.1f} FPS")
+        if fps3 > fps2 * 1.1:
+            print("      ✅ Using the 320x240 camera (window still shows 640x480)")
+            return small_cap
+    else:
+        print("      camera does not give a 4:3 320x240 picture")
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+    for _ in range(3):
+        cap.read()
+    print("      ↩ No gain — back to 640x480")
+    return cap
+
+
+def draw_hands(frame, valid_hands, w, h):
+    if not valid_hands:
+        return
+    if OLD_PC_MODE:   # cheap: wrist + fingertips only
+        for hl in valid_hands:
+            for idx in (0, 4, 8, 12, 16, 20):
+                lm = hl.landmark[idx]
+                cv2.circle(frame, (int(lm.x * w), int(lm.y * h)), 6, (0, 255, 255), -1)
+        return
+    for hl in valid_hands:
+        mp_draw.draw_landmarks(
+            frame, hl, mp_hands.HAND_CONNECTIONS,
+            mp_draw.DrawingSpec(color=(0, 255, 0), thickness=2, circle_radius=2),
+            mp_draw.DrawingSpec(color=(0, 0, 255), thickness=3, circle_radius=4)
+        )
+        for idx, lm in enumerate(hl.landmark):
+            cx, cy = int(lm.x * w), int(lm.y * h)
+            if idx in [4, 8, 12, 16, 20]:
+                cv2.circle(frame, (cx, cy), 8, (0, 255, 255), -1)
+            else:
+                cv2.circle(frame, (cx, cy), 4, (255, 0, 255), -1)
+
+
+def dim_header(frame, w):
+    if OLD_PC_MODE:   # solid box — no full-frame blend
+        cv2.rectangle(frame, (0, 0), (w, 180), (0, 0, 0), -1)
+        return frame
+    overlay = frame.copy()
+    cv2.rectangle(overlay, (0, 0), (w, 180), (0, 0, 0), -1)
+    return cv2.addWeighted(overlay, 0.6, frame, 0.4, 0)
+
+
+
 
 # ============================================
 # SCAN FOR UNFINISHED SIGNS
@@ -336,18 +474,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         preview = hands.process(rgb)
 
         valid_hands = ghost_filter.apply(preview.multi_hand_landmarks)
-
-        if valid_hands:
-            for hl in valid_hands:
-                mp_draw.draw_landmarks(
-                    frame, hl, mp_hands.HAND_CONNECTIONS,
-                    mp_draw.DrawingSpec(color=(0, 255, 0), thickness=2, circle_radius=2),
-                    mp_draw.DrawingSpec(color=(0, 0, 255), thickness=3, circle_radius=4)
-                )
-                for idx, lm in enumerate(hl.landmark):
-                    cx, cy = int(lm.x * w), int(lm.y * h)
-                    if idx in [4, 8, 12, 16, 20]: cv2.circle(frame, (cx, cy), 8, (0, 255, 255), -1)
-                    else: cv2.circle(frame, (cx, cy), 4, (255, 0, 255), -1)
+        draw_hands(frame, valid_hands, w, h)
 
         fps_frames += 1
         now = time.time()
@@ -359,9 +486,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         status_color = (0, 255, 0) if valid_hands else (0, 0, 255)
         status_text = f"🟢 HAND ({len(valid_hands)})" if valid_hands else "🔴 SHOW HAND!"
 
-        overlay = frame.copy()
-        cv2.rectangle(overlay, (0, 0), (w, 180), (0, 0, 0), -1)
-        frame = cv2.addWeighted(overlay, 0.6, frame, 0.4, 0)
+        frame = dim_header(frame, w)
 
         display_name = sign_name if len(sign_name) <= 35 else sign_name[:32] + "..."
         cv2.putText(frame, f"Sign: {display_name}", (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
@@ -411,16 +536,8 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
         results = hands.process(rgb)
 
         valid_hands = ghost_filter.apply(results.multi_hand_landmarks)
-
+        draw_hands(frame, valid_hands, w, h)
         if valid_hands:
-            # Draw landmarks
-            for hl in valid_hands:
-                mp_draw.draw_landmarks(
-                    frame, hl, mp_hands.HAND_CONNECTIONS,
-                    mp_draw.DrawingSpec(color=(0, 255, 0), thickness=2, circle_radius=2),
-                    mp_draw.DrawingSpec(color=(0, 0, 255), thickness=3, circle_radius=4)
-                )
-            # Store with timestamp
             captured.append((timestamp, extract_landmarks_vec(valid_hands)))
 
         # FPS display
@@ -432,9 +549,7 @@ def capture_one_sample(cap, sign_name, sample_num, total_samples):
             fps_last_time = now
 
         # Overlay
-        overlay = frame.copy()
-        cv2.rectangle(overlay, (0, 0), (w, 180), (0, 0, 0), -1)
-        frame = cv2.addWeighted(overlay, 0.6, frame, 0.4, 0)
+        frame = dim_header(frame, w)
 
         elapsed = time.perf_counter() - start_time
         progress = min(elapsed / RECORD_SECONDS, 1.0)
@@ -509,6 +624,7 @@ def main():
     # Check what FPS the camera actually gave us
     actual_fps = cap.get(cv2.CAP_PROP_FPS)
     print(f"📷 Camera reports {actual_fps:.1f} FPS")
+    cap = auto_tune_speed(cap)
 
     try:
         while True:
