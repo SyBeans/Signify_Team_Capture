@@ -318,13 +318,14 @@ def draw_hands(frame, valid_hands, w, h):
 
 
 def dim_header(frame, w):
-    if OLD_PC_MODE:   # solid box — no full-frame blend
-        cv2.rectangle(frame, (0, 0), (w, 180), (0, 0, 0), -1)
-        return frame
-    overlay = frame.copy()
-    cv2.rectangle(overlay, (0, 0), (w, 180), (0, 0, 0), -1)
-    return cv2.addWeighted(overlay, 0.6, frame, 0.4, 0)
-
+    # Make the header semi-transparent so the user can see their head, 
+    # even in OLD_PC_MODE. We only blend the top 160 pixels to save CPU.
+    box_h = 160
+    overlay = frame[0:box_h, 0:w].copy()
+    cv2.rectangle(overlay, (0, 0), (w, box_h), (0, 0, 0), -1)
+    alpha = 0.6
+    cv2.addWeighted(overlay, alpha, frame[0:box_h, 0:w], 1 - alpha, 0, frame[0:box_h, 0:w])
+    return frame
 
 
 
