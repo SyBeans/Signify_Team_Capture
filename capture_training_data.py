@@ -226,15 +226,40 @@ def _benchmark_fps(cap, n=30, warmup=5):
     return (done / dt) if (dt > 0 and done > 0) else 0.0
 
 
+SMALL_CAM_BELOW_FPS = 15.0
+
+
+class ScaledCam:
+    """Wraps cv2.VideoCapture running at 320x240. read() returns the frame enlarged
+    to 640x480 (nearest) so all the on-screen UI stays the same. Shrinking it back
+    to 320x240 for MediaPipe gives exactly the camera's own picture, so landmarks
+    are identical to a normal capture."""
+
+    def __init__(self, cap):
+        self.cap = cap
+
+    def read(self):
+        ret, f = self.cap.read()
+        if ret and f.shape[1] != 640:
+            f = cv2.resize(f, (640, 480), interpolation=cv2.INTER_NEAREST)
+        return ret, f
+
+    def __getattr__(self, name):          # set / get / release / isOpened ...
+        return getattr(self.cap, name)
+
+
 def auto_tune_speed(cap):
-    """Run once after the camera opens."""
+    """Run once after the camera opens. Returns the camera object to use from now on:
+       tier 0  >= 15 FPS            : normal mode
+       tier 1  < 15 FPS             : Lite hand model + light drawing + min frames 12
+       tier 2  still < 15 FPS       : + 320x240 camera (kept only if measurably faster)"""
     global hands, OLD_PC_MODE, MIN_FRAMES_OK
     print("⏱  Testing this PC's speed (2-3 seconds)...")
     fps = _benchmark_fps(cap)
     print(f"   Full hand model: {fps:.1f} FPS")
     if fps >= FAST_ENOUGH_FPS:
         print(f"   ✅ >= {FAST_ENOUGH_FPS:.0f} FPS — normal mode")
-        return
+        return cap
     OLD_PC_MODE = True
     hands.close()
     hands = make_hands(0)
@@ -242,6 +267,31 @@ def auto_tune_speed(cap):
     fps2 = _benchmark_fps(cap)
     print(f"   🐢 Below {FAST_ENOUGH_FPS:.0f} FPS — OLD-PC MODE ON")
     print(f"      Lite hand model: {fps2:.1f} FPS | lighter drawing | min frames {MIN_FRAMES_OK}")
+    if fps2 >= SMALL_CAM_BELOW_FPS:
+        return cap
+
+    print(f"   🐌 Still below {SMALL_CAM_BELOW_FPS:.0f} FPS — trying a smaller camera size (320x240)...")
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 320)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 240)
+    for _ in range(3):
+        cap.read()
+    ret, f = cap.read()
+    ok_shape = bool(ret) and f.shape[1] <= 400 and abs(f.shape[1] / f.shape[0] - 4 / 3) < 0.02
+    if ok_shape:
+        small_cap = ScaledCam(cap)
+        fps3 = _benchmark_fps(small_cap)
+        print(f"      320x240 camera: {fps3:.1f} FPS")
+        if fps3 > fps2 * 1.1:
+            print("      ✅ Using the 320x240 camera (window still shows 640x480)")
+            return small_cap
+    else:
+        print("      camera does not give a 4:3 320x240 picture")
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+    for _ in range(3):
+        cap.read()
+    print("      ↩ No gain — back to 640x480")
+    return cap
 
 
 def draw_hands(frame, valid_hands, w, h):
@@ -721,7 +771,7 @@ def run_add_mode(add_ids, add_count, X_all, y_all, progress):
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     cap.set(cv2.CAP_PROP_FPS, FPS)
     cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)   # ⭐ kills camera buffer lag
-    auto_tune_speed(cap)
+    cap = auto_tune_speed(cap)
 
     try:
         for sign_id, sign_name in signs_to_process:
@@ -831,7 +881,7 @@ def main():
 
     actual_fps = cap.get(cv2.CAP_PROP_FPS)
     print(f"📷 Camera reports {actual_fps:.1f} FPS")
-    auto_tune_speed(cap)
+    cap = auto_tune_speed(cap)
 
     try:
         if args.redo is not None:
