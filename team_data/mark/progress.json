@@ -444,7 +444,67 @@
       "samples": 20,
       "total_samples": 20,
       "completed": true
+    },
+    "95": {
+      "name": "HOT",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "96": {
+      "name": "COLD",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "97": {
+      "name": "JUICE",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "98": {
+      "name": "MILK",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "99": {
+      "name": "COFFEE",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "100": {
+      "name": "TEA",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "101": {
+      "name": "BEER",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "102": {
+      "name": "WINE",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "103": {
+      "name": "SUGAR",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "104": {
+      "name": "NO SUGAR",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
     }
   },
-  "last_sign_id": 94
+  "last_sign_id": 104
 }
