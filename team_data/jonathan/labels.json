@@ -1,9 +1,5 @@
 [
   {
-    "id": 21,
-    "name": "TWO"
-  },
-  {
     "id": 22,
     "name": "THREE"
   },
@@ -82,5 +78,261 @@
   {
     "id": 41,
     "name": "DECEMBER"
+  },
+  {
+    "id": 0,
+    "name": "GOOD MORNING"
+  },
+  {
+    "id": 1,
+    "name": "GOOD AFTERNOON"
+  },
+  {
+    "id": 2,
+    "name": "GOOD EVENING"
+  },
+  {
+    "id": 3,
+    "name": "HELLO"
+  },
+  {
+    "id": 4,
+    "name": "HOW ARE YOU"
+  },
+  {
+    "id": 5,
+    "name": "IM FINE"
+  },
+  {
+    "id": 6,
+    "name": "NICE TO MEET YOU"
+  },
+  {
+    "id": 7,
+    "name": "THANK YOU"
+  },
+  {
+    "id": 8,
+    "name": "YOURE WELCOME"
+  },
+  {
+    "id": 9,
+    "name": "SEE YOU TOMORROW"
+  },
+  {
+    "id": 10,
+    "name": "UNDERSTAND"
+  },
+  {
+    "id": 11,
+    "name": "DON'T UNDERSTAND"
+  },
+  {
+    "id": 12,
+    "name": "KNOW"
+  },
+  {
+    "id": 13,
+    "name": "DON'T KNOW"
+  },
+  {
+    "id": 14,
+    "name": "NO"
+  },
+  {
+    "id": 15,
+    "name": "YES"
+  },
+  {
+    "id": 16,
+    "name": "WRONG"
+  },
+  {
+    "id": 17,
+    "name": "CORRECT"
+  },
+  {
+    "id": 18,
+    "name": "SLOW"
+  },
+  {
+    "id": 19,
+    "name": "FAST"
+  },
+  {
+    "id": 20,
+    "name": "ONE"
+  },
+  {
+    "id": 63,
+    "name": "GIRL"
+  },
+  {
+    "id": 64,
+    "name": "MAN"
+  },
+  {
+    "id": 65,
+    "name": "WOMAN"
+  },
+  {
+    "id": 66,
+    "name": "DEAF"
+  },
+  {
+    "id": 67,
+    "name": "HARD OF HEARING"
+  },
+  {
+    "id": 68,
+    "name": "WHEELCHAIR PERSON"
+  },
+  {
+    "id": 69,
+    "name": "BLIND"
+  },
+  {
+    "id": 70,
+    "name": "DEAF BLIND"
+  },
+  {
+    "id": 71,
+    "name": "MARRIED"
+  },
+  {
+    "id": 72,
+    "name": "BLUE"
+  },
+  {
+    "id": 73,
+    "name": "GREEN"
+  },
+  {
+    "id": 74,
+    "name": "RED"
+  },
+  {
+    "id": 75,
+    "name": "BROWN"
+  },
+  {
+    "id": 76,
+    "name": "BLACK"
+  },
+  {
+    "id": 77,
+    "name": "WHITE"
+  },
+  {
+    "id": 78,
+    "name": "YELLOW"
+  },
+  {
+    "id": 79,
+    "name": "ORANGE"
+  },
+  {
+    "id": 80,
+    "name": "GRAY"
+  },
+  {
+    "id": 81,
+    "name": "PINK"
+  },
+  {
+    "id": 82,
+    "name": "VIOLET"
+  },
+  {
+    "id": 83,
+    "name": "LIGHT"
+  },
+  {
+    "id": 84,
+    "name": "DARK"
+  },
+  {
+    "id": 85,
+    "name": "BREAD"
+  },
+  {
+    "id": 86,
+    "name": "EGG"
+  },
+  {
+    "id": 87,
+    "name": "FISH"
+  },
+  {
+    "id": 88,
+    "name": "MEAT"
+  },
+  {
+    "id": 89,
+    "name": "CHICKEN"
+  },
+  {
+    "id": 90,
+    "name": "SPAGHETTI"
+  },
+  {
+    "id": 91,
+    "name": "RICE"
+  },
+  {
+    "id": 92,
+    "name": "LONGANISA"
+  },
+  {
+    "id": 93,
+    "name": "SHRIMP"
+  },
+  {
+    "id": 94,
+    "name": "CRAB"
+  },
+  {
+    "id": 95,
+    "name": "HOT"
+  },
+  {
+    "id": 96,
+    "name": "COLD"
+  },
+  {
+    "id": 97,
+    "name": "JUICE"
+  },
+  {
+    "id": 98,
+    "name": "MILK"
+  },
+  {
+    "id": 99,
+    "name": "COFFEE"
+  },
+  {
+    "id": 100,
+    "name": "TEA"
+  },
+  {
+    "id": 101,
+    "name": "BEER"
+  },
+  {
+    "id": 102,
+    "name": "WINE"
+  },
+  {
+    "id": 103,
+    "name": "SUGAR"
+  },
+  {
+    "id": 104,
+    "name": "NO SUGAR"
+  },
+  {
+    "id": 21,
+    "name": "TWO"
   }
 ]

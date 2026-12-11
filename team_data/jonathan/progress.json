@@ -1,12 +1,6 @@
 {
   "member": "jonathan",
   "signs": {
-    "21": {
-      "name": "TWO",
-      "samples": 40,
-      "total_samples": 40,
-      "completed": true
-    },
     "22": {
       "name": "THREE",
       "samples": 40,
@@ -504,7 +498,13 @@
       "samples": 20,
       "total_samples": 20,
       "completed": true
+    },
+    "21": {
+      "name": "TWO",
+      "samples": 40,
+      "total_samples": 40,
+      "completed": true
     }
   },
-  "last_sign_id": 104
+  "last_sign_id": 21
 }
