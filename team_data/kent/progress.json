@@ -252,7 +252,37 @@
       "samples": 20,
       "total_samples": 20,
       "completed": true
+    },
+    "42": {
+      "name": "MONDAY",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "43": {
+      "name": "TUESDAY",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "44": {
+      "name": "WEDNESDAY",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "45": {
+      "name": "THURSDAY",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
+    },
+    "46": {
+      "name": "FRIDAY",
+      "samples": 20,
+      "total_samples": 20,
+      "completed": true
     }
   },
-  "last_sign_id": 20
+  "last_sign_id": 46
 }
