@@ -1,11 +1,11 @@
 {
   "member": "kent",
-  "date": "2026-11-04T10:52:03.655181",
-  "signs_completed": 21,
+  "date": "2026-12-12T16:30:26.482833",
+  "signs_completed": 47,
   "signs_in_progress": 0,
-  "total_samples": 840,
+  "total_samples": 1360,
   "feature_shape": [
-    840,
+    1360,
     30,
     252
   ]
