@@ -12,10 +12,6 @@
     "name": "DON'T KNOW"
   },
   {
-    "id": 14,
-    "name": "NO"
-  },
-  {
     "id": 15,
     "name": "YES"
   },
@@ -334,5 +330,9 @@
   {
     "id": 4,
     "name": "HOW ARE YOU"
+  },
+  {
+    "id": 14,
+    "name": "NO"
   }
 ]

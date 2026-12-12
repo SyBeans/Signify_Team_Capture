@@ -19,12 +19,6 @@
       "total_samples": 40,
       "completed": true
     },
-    "14": {
-      "name": "NO",
-      "samples": 40,
-      "total_samples": 40,
-      "completed": true
-    },
     "15": {
       "name": "YES",
       "samples": 20,
@@ -504,7 +498,13 @@
       "samples": 40,
       "total_samples": 40,
       "completed": true
+    },
+    "14": {
+      "name": "NO",
+      "samples": 40,
+      "total_samples": 40,
+      "completed": true
     }
   },
-  "last_sign_id": 4
+  "last_sign_id": 14
 }
